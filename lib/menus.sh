@@ -353,15 +353,15 @@ menu_catalog() {
         clear_top
         printf ' КАТЕГОРИЯ: %b%s%b\n' "$C_CYAN" "$sel" "$C_RESET"
         hr
-        local tool desc installed
+        local tool desc marker
         while IFS='|' read -r _cat tool desc; do
             [[ "$_cat" == "$sel" ]] || continue
             if command -v "$tool" >/dev/null 2>&1; then
-                installed="[%b✓%b]"
+                marker="[${C_GREEN}✓${C_RESET}]"
             else
-                installed="[%bx%b]"
+                marker="[${C_RED}x${C_RESET}]"
             fi
-            printf ' %b  %-18s%b %s\n' "$installed" "$tool" "$C_DIM" "$desc"
+            printf ' %s  %-18s%b %s\n' "$marker" "$tool" "$C_DIM" "$desc"
         done < "$catfile"
         hr
         pause
