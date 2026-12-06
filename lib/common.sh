@@ -76,12 +76,13 @@ clear_top() {
     show_banner
 }
 
-# Чтение цели: аргумент или интерактивный ввод
+# Чтение цели: аргумент или интерактивный ввод (пустое не принимаем)
 read_target() {
     local _t="${1:-}"
-    if [[ -z "$_t" ]]; then
+    while [[ -z "$_t" ]]; do
         read -r -p "Цель (IP/домен/URL): " _t
-    fi
+        [[ -n "$_t" ]] || err "Цель не может быть пустой."
+    done
     printf '%s' "$_t"
 }
 
@@ -99,16 +100,64 @@ need_root() {
 }
 
 # ---------------------------------------------------------------------------
-# Запуск тула с проверкой установки
+# Помощь/инструкция по тулу
+# ---------------------------------------------------------------------------
+show_tool_help() {
+    local tool="$1" t d e
+    while IFS='|' read -r t d e; do
+        [[ "$t" == "$tool" ]] || continue
+        printf '%b[?]%b %s — %s\n' "$C_CYAN" "$C_RESET" "$tool" "$d"
+        printf '    Пример: %b%s%b\n' "$C_BOLD" "$e" "$C_RESET"
+        return 0
+    done < "$DATA_DIR/tools_help.txt" 2>/dev/null
+    return 1
+}
+
+# Имя пакета apt для тула (когда бинарник и пакет называются по-разному)
+pkg_for() {
+    case "$1" in
+        theHarvester) echo "theharvester" ;;
+        msfconsole|msfvenom) echo "metasploit-framework" ;;
+        searchsploit) echo "exploitdb" ;;
+        setoolkit) echo "setoolkit" ;;
+        wifite) echo "wifite" ;;
+        httpx) echo "httpx" ;;
+        wpscan) echo "wpscan" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
+# Запуск тула: инструкция + автопроверка/установка
 # ---------------------------------------------------------------------------
 run_tool() {
     local tool="$1"; shift
     if ! command -v "$tool" >/dev/null 2>&1; then
         err "Тул не найден: $tool"
-        printf '%b    Установить:  sudo apt install %b%s%b\n' "$C_DIM" "$C_CYAN" "$tool" "$C_RESET"
-        pause
-        return 1
+        show_tool_help "$tool"
+        local pkg; pkg="$(pkg_for "$tool")"
+        if command -v sudo >/dev/null 2>&1 || [[ "$(id -u)" -eq 0 ]]; then
+            read -r -p "Установить через apt (${pkg})? [y/N]: " ans
+            if [[ "$ans" =~ ^[YyДд]$ ]]; then
+                if sudo apt-get install -y "$pkg" >/dev/null 2>&1; then
+                    ok "Установлено: $pkg"
+                else
+                    err "Автоустановка не удалась. Вручную: sudo apt install $pkg"
+                    pause
+                    return 1
+                fi
+            else
+                printf '%b    Вручную:  sudo apt install %b%s%b\n' "$C_DIM" "$C_CYAN" "$pkg" "$C_RESET"
+                pause
+                return 1
+            fi
+        else
+            printf '%b    Установить вручную:  sudo apt install %b%s%b\n' "$C_DIM" "$C_CYAN" "$pkg" "$C_RESET"
+            pause
+            return 1
+        fi
     fi
+    show_tool_help "$tool"
     ok "Запуск: $tool $*"
     hr
     "$tool" "$@"
