@@ -87,6 +87,62 @@ menu_web() {
 # ===========================================================================
 # 3. ПАРОЛИ И ХЕШИ
 # ===========================================================================
+
+# Генератор словарей (crunch) с защитой от "съедания диска"
+wizard_crunch() {
+    printf '%b───── ГЕНЕРАТОР СЛОВАРЕЙ (crunch) ─────%b\n' "$C_CYAN" "$C_RESET"
+    printf ' Что это: создаёт файл со ВСЕМИ паролями из выбранных символов.\n'
+    printf ' Пример:  4 6 abc      → пароли длиной от 4 до 6 из букв a,b,c\n'
+    printf ' Тест:    4 4 abc      → 81 строка, почти мгновенно\n'
+    printf ' Для чего: потом словарь отдаёте в hashcat / john / hydra.\n'
+    printf '%b ВАЖНО:  каждый плюс к длине/символам = x26 объёма.%b\n' "$C_BOLD" "$C_RESET"
+    printf '         Бездумный запуск жрёт ТЕРАБАЙТЫ и часы — ниже стоит лимит.\n'
+    hr
+    read -r -p "Длина пароля, от [4]: " mn; mn="${mn:-4}"
+    read -r -p "Длина пароля, до [6]: " mx; mx="${mx:-6}"
+    [[ "$mn" =~ ^[0-9]+$ ]] || mn=4
+    [[ "$mx" =~ ^[0-9]+$ ]] || mx=6
+    [[ "$mn" -gt "$mx" ]] && mx=$mn
+    (( mx > 8 )) && warn "Свыше 8 символов — генерация займёт часы/дни. Готовьтесь к Ctrl+C."
+    read -r -p "Набор символов (abc123 / спец+заглавные): " cs
+    cs="${cs:-abcdefghijklmnopqrstuvwxyz}"
+    read -r -p "Файл вывода [${HOME}/shinki_words.txt]: " out
+    out="${out:-$HOME/shinki_words.txt}"
+    local lines="?" size="?" big=0
+    if command -v python3 >/dev/null 2>&1; then
+        read -r lines size < <(python3 - "$mn" "$mx" "$cs" <<'PY'
+import sys
+mn, mx, cs = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+n = len(set(cs))
+if n == 0:
+    print(0, 0)
+else:
+    lines = sum(n ** k for k in range(mn, mx + 1))
+    size = sum((k + 1) * (n ** k) for k in range(mn, mx + 1))  # +1 байт на перевод строки
+    print(lines, size)
+PY
+)
+        [[ "$lines" =~ ^[0-9]+$ ]] && [[ "$size" =~ ^[0-9]+$ ]] \
+            && printf ' Оценка: %s строк · размер ~ %s → файл %s\n' "$lines" "$(human_size "$size")" "$out"
+        [[ "$size" =~ ^[0-9]+$ ]] && (( size > 314572800 )) && big=1
+        [[ "$lines" =~ ^[0-9]+$ ]] && (( lines > 20000000 )) && big=1
+    fi
+    if (( big )); then
+        warn "Генерация ОЧЕНЬ БОЛЬШАЯ: заполнит диск и займёт часы."
+        read -r -p "Всё равно запустить? [y/N]: " go
+        go="${go:-n}"
+    else
+        read -r -p "Запустить crunch? [y/N]: " go
+        go="${go:-n}"
+    fi
+    if [[ "$go" =~ ^[YyДд]$ ]]; then
+        run_tool crunch "$mn" "$mx" "$cs" -o "$out"
+    else
+        info "Отменено. Совет: длина 4–6, набор по-меньше. Запустить 4 4 abc просто ради теста."
+        pause
+    fi
+}
+
 menu_pass() {
     while true; do
         clear_top
@@ -124,12 +180,7 @@ menu_pass() {
                 wl="${wl:-/usr/share/wordlists/rockyou.txt}"
                 run_tool hydra -l "$user" -P "$wl" "$t" "$svc" ;;
             5)
-                read -r -p "Минимум: " mn; mn="${mn:-1}"
-                read -r -p "Максимум: " mx; mx="${mx:-8}"
-                read -r -p "Набор (abc / 0123 / charset): " cs
-                cs="${cs:-abcdefghijklmnopqrstuvwxyz}"
-                read -r -p "Файл вывода: " out
-                run_tool crunch "$mn" "$mx" "$cs" -o "$out" ;;
+                wizard_crunch ;;
             6)
                 u=$(read_target)
                 read -r -p "Мин. длина слова: " l; l="${l:-4}"

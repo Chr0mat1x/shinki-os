@@ -18,7 +18,7 @@ nuclei|Шаблонный скан уязвимостей|nuclei -u http://examp
 hashcat|Взлом хешей (GPU, быстрый)|hashcat -m 0 hash.txt wordlist.txt|`-m 0` = MD5, `-m 1000` = NTLM. Виртуалка = медленно, зато работает.
 john|Взлом хешей (CPU, автоопределение)|john hash.txt|Умеет сам определять тип. `john --show hash.txt` покажет результат.
 hydra|Сетевой перебор паролей|hydra -l admin -P pass.txt IP ssh|Сервисы: ssh, ftp, http-post-form, pop3. Аккуратно с блокировками.
-crunch|Генерация словарей|crunch 4 8 abc -o out.txt|Потом слово в hashcat/john. Диски заполняются быстро!
+crunch|Генерация словарей|crunch 4 6 abc -o out.txt|Берите длину 4–6 символов: больше = ТБ и часы. Оценку и подтверждение показывает SHINKI.
 cewl|Словарь паролей из текста сайта|cewl -m 4 https://example.com|Слова из сайта цели — частый пароль у админов.
 zip2john|Извлечение хеша из ZIP-архива|zip2john archive.zip|Результат киньте в john и сразу же.
 iwconfig|Список беспроводных интерфейсов|iwconfig|Показывает, есть ли Wi-Fi адаптер и в каком он режиме.
