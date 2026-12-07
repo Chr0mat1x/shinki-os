@@ -100,14 +100,17 @@ need_root() {
 }
 
 # ---------------------------------------------------------------------------
-# Помощь/инструкция по тулу
+# Инструкция по пользованию тулом
 # ---------------------------------------------------------------------------
 show_tool_help() {
-    local tool="$1" t d e
-    while IFS='|' read -r t d e; do
+    local tool="$1" t d e tip
+    while IFS='|' read -r t d e tip; do
         [[ "$t" == "$tool" ]] || continue
-        printf '%b[?]%b %s — %s\n' "$C_CYAN" "$C_RESET" "$tool" "$d"
-        printf '    Пример: %b%s%b\n' "$C_BOLD" "$e" "$C_RESET"
+        printf '%b───── ИНСТРУКЦИЯ ПО ПОЛЬЗОВАНИЮ ─────%b\n' "$C_CYAN" "$C_RESET"
+        printf ' %b%s%b — %s\n' "$C_BOLD" "$tool" "$C_RESET" "$d"
+        printf ' Пример:  %b%s%b\n' "$C_BOLD" "$e" "$C_RESET"
+        [[ -n "$tip" ]] && printf ' Совет:   %s\n' "$tip"
+        printf '%b────────────────────────────────────%b\n' "$C_CYAN" "$C_RESET"
         return 0
     done < "$DATA_DIR/tools_help.txt" 2>/dev/null
     return 1
