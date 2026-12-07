@@ -206,6 +206,69 @@ menu_pass() {
 
 # ===========================================================================
 # 4. WIFI  (требует прав root)
+# Захват сетей через airodump-ng — пошаговый ассистент
+wizard_airodump() {
+    printf '%bЧто это:%b захват Wi-Fi сетей поблизости (потом берём handshake).\n' "$C_CYAN" "$C_RESET"
+    printf '%bКак работает:%b нужен интерфейс в режиме монитора (wlan0mon).\n' "$C_CYAN" "$C_RESET"
+    printf '  Сначала: меню → 2 «airmon-ng start», а только потом сюда.\n'
+    hr
+    info "Интерфейсы сейчас:"
+    iwconfig 2>/dev/null | grep -E "^\s*(wlan|wl|ath|mon|eth)" || ls /sys/class/net 2>/dev/null | tr '\n' ' '
+    printf '\n'
+    local mon iface
+    mon="$(iwconfig 2>/dev/null | grep -i 'Mode:Monitor' | awk '{print $1}' | head -1)"
+    if [[ -z "$mon" ]]; then
+        warn "Режима монитора не видно. Хотите, включу?"
+        read -r -p "Включить airmon-ng start? [y/N]: " go
+        if [[ "$go" =~ ^[YyДд]$ ]]; then
+            need_root || return
+            read -r -p "Интерфейс для монитора [wlan0]: " wi
+            wi="${wi:-wlan0}"
+            airmon-ng start "$wi" >/dev/null 2>&1
+            sleep 1
+            mon="$(iwconfig 2>/dev/null | grep -i 'Mode:Monitor' | awk '{print $1}' | head -1)"
+            [[ -z "$mon" ]] && mon="${wi}mon"
+        fi
+    fi
+    if [[ -n "$mon" ]]; then
+        ok "Монитор готов: $mon"
+        read -r -p "Интерфейс захвата [$mon]: " iface
+        iface="${iface:-$mon}"
+    else
+        read -r -p "Интерфейс захвата (напр. wlan0mon): " iface
+        iface="${iface:-wlan0mon}"
+    fi
+    printf ' Канал: если знаете — укажите (напр. 6). Enter = сканировать все каналы.\n'
+    read -r -p "Канал (enter = все): " chan
+    printf ' Файл захвата: сюда пишется .cap для aircrack-ng. Enter = не писать.\n'
+    read -r -p "Префикс файла (напр. cap, enter = без): " f
+
+    need_root || return
+    local args=()
+    [[ -n "$chan" ]] && args+=(-c "$chan")
+    [[ -n "$f" ]] && args+=(-w "$f")
+    args+=(--band abg "$iface")
+    info "Захват идёт. Останов: Ctrl+C. Запомните BSSID и канал своей сети."
+    run_tool airodump-ng "${args[@]}"
+}
+
+# Шпаргалка: полный порядок аудита WPA2
+wizard_wifi_cheat() {
+    clear
+    printf '%b───── ШПАРГАЛКА: АУДИТ WPA2 (%bтолько своя сеть%b) ─────%b\n' "$C_CYAN" "$C_RED" "$C_CYAN" "$C_RESET"
+    printf '%b 1.%b Посмотреть интерфейсы:            iwconfig                (ищи wlan0)\n' "$C_GREEN" "$C_RESET"
+    printf '%b 2.%b Включить монитор:                 sudo airmon-ng start wlan0   → появится wlan0mon\n' "$C_GREEN" "$C_RESET"
+    printf '%b 3.%b Обзор сетей (меню, пункт 3):      sudo airodump-ng wlan0mon\n' "$C_GREEN" "$C_RESET"
+    printf '        жди вверху СВОЮ сеть; запомни BSSID (роутер) и канал CH\n'
+    printf '%b 4.%b Точечный захват:                  sudo airodump-ng -c <CH> --bssid <BSSID> -w cap wlan0mon\n' "$C_GREEN" "$C_RESET"
+    printf '%b 5.%b Выбить клиента (меню, пункт 5):    sudo aireplay-ng -0 5 -a <BSSID> wlan0mon\n' "$C_GREEN" "$C_RESET"
+    printf '        клиент переподключится → в окне шага 4 появится "WPA handshake"\n'
+    printf '%b 6.%b Взлом (меню, пункт 4):            sudo aircrack-ng -w /usr/share/wordlists/rockyou.txt cap-01.cap\n' "$C_GREEN" "$C_RESET"
+    hr
+    printf ' Всё это есть в меню Wi-Fi. Для чужой сети — письменное разрешение.\n'
+    pause
+}
+
 # ===========================================================================
 menu_wifi() {
     while true; do
@@ -214,42 +277,59 @@ menu_wifi() {
         hr
         printf '%bТолько для сетей, к которым у вас есть разрешение!%b\n' "$C_YELLOW" "$C_RESET"
         hr
-        printf ' 1)  iwconfig / iwlist — список интерфейсов\n'
-        printf ' 2)  airmon-ng start   — включить режим монитора\n'
-        printf ' 3)  airodump-ng       — захват сетей поблизости\n'
-        printf ' 4)  airodump-ng -w    — захват на конкретный канал\n'
-        printf ' 5)  aireplay-ng       — деаутентификация клиента\n'
-        printf ' 6)  aircrack-ng       — взлом WPA/WEP из .cap\n'
-        printf ' 7)  wifite            — авто-взлом в один запуск\n'
-        printf ' 8)  airmon-ng stop    — выключить режим монитора\n'
+        printf ' 1)  iwconfig           — какие есть интерфейсы\n'
+        printf ' 2)  airmon-ng start    — включить режим монитора\n'
+        printf ' 3)  airodump-ng        — захват сетей (шаг за шагом)\n'
+        printf ' 4)  aircrack-ng        — взлом WPA/WEP из .cap\n'
+        printf ' 5)  aireplay-ng        — деаутентификация клиента\n'
+        printf ' 6)  wifite             — авто-взлом в один запуск\n'
+        printf ' 7)  airmon-ng stop     — выключить режим монитора\n'
+        printf ' 8)  ШПАРГАЛКА Wi-Fi    — полный порядок действий\n'
         hr
         printf ' 0)  Назад\n'
         read -r -p "Выбор: " c || break
         case "$c" in
             1) run_tool iwconfig ;;
-            2) need_root || continue; read -r -p "Интерфейс (напр. wlan0): " iface; run_tool airmon-ng start "$iface" ;;
-            3) need_root || continue; run_tool airodump-ng --band abg wlan0mon ;;
+            2)
+                need_root || continue
+                printf ' Что это: переводит беспроводной интерфейс (wlan0) в режим\n'
+                printf ' монитора. После этого он называется wlan0mon.\n'
+                read -r -p "Интерфейс [wlan0]: " iface
+                iface="${iface:-wlan0}"
+                run_tool airmon-ng start "$iface" ;;
+            3) need_root || continue; wizard_airodump ;;
             4)
                 need_root || continue
-                read -r -p "Интерфейс (напр. wlan0mon): " iface
-                read -r -p "Канал: " chan
-                read -r -p "Имя файла захвата: " f
-                run_tool airodump-ng -c "$chan" -w "$f" "$iface" ;;
+                printf ' Что это: перебор пароля по захваченному handshake.\n'
+                printf ' Нужно: файл .cap от airodump-ng, где виден "WPA handshake".\n'
+                hr
+                read -r -p "Путь к .cap (напр. cap-01.cap): " cap
+                read -r -p "Словарь [rockyou]: " wl
+                wl="${wl:-/usr/share/wordlists/rockyou.txt}"
+                run_tool aircrack-ng -w "$wl" "$cap" ;;
             5)
                 need_root || continue
-                read -r -p "Интерфейс: " iface
-                read -r -p "BSSID цели: " bssid
-                read -r -p "Клиент (или broadcast): " st
+                printf ' Что это: выбивает клиента из сети, чтобы поймать повторный\n'
+                printf ' handshake для aircrack-ng. БССID и Client — из окна airodump-ng.\n'
+                hr
+                read -r -p "Интерфейс [wlan0mon]: " iface
+                iface="${iface:-wlan0mon}"
+                read -r -p "BSSID роутера: " bssid
+                read -r -p "Client (enter = broadcast): " st
                 st="${st:-FF:FF:FF:FF:FF:FF}"
                 run_tool aireplay-ng -0 3 -a "$bssid" -c "$st" "$iface" ;;
             6)
                 need_root || continue
-                read -r -p "Путь к .cap: " cap
-                read -r -p "Wordlist: " wl
-                wl="${wl:-/usr/share/wordlists/rockyou.txt}"
-                run_tool aircrack-ng -w "$wl" "$cap" ;;
-            7) need_root || continue; run_tool wifite ;;
-            8) need_root || continue; read -r -p "Интерфейс: " iface; run_tool airmon-ng stop "$iface" ;;
+                printf ' Что это: wifite делает всё сам — захват, handshake, словарь.\n'
+                printf ' Запуск: выбираете сеть из списка и ждёте.\n'
+                run_tool wifite ;;
+            7)
+                need_root || continue
+                printf ' Что это: выключает режим монитора, возвращает интерфейс.\n'
+                read -r -p "Интерфейс [wlan0mon]: " iface
+                iface="${iface:-wlan0mon}"
+                run_tool airmon-ng stop "$iface" ;;
+            8) wizard_wifi_cheat ;;
             0) return ;;
             *) warn "Неизвестный пункт" ;;
         esac
