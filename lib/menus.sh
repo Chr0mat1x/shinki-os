@@ -495,6 +495,54 @@ wizard_wifi() {
     run_tool airodump-ng "$iface"
 }
 
+# Русский ввод в терминале: раскладка + локаль
+fix_russian() {
+    clear
+    info "Настройка русского ввода в терминале..."
+    hr
+
+    # 1) Русская локаль, если её нет
+    if ! locale -a 2>/dev/null | grep -qi '^ru_RU'; then
+        info "Ставлю русскую локаль ru_RU.UTF-8 (нужен sudo)..."
+        if command -v sudo >/dev/null 2>&1; then
+            sudo apt-get update -y >/dev/null 2>&1
+            sudo apt-get install -y locales >/dev/null 2>&1
+            sudo locale-gen ru_RU.UTF-8 2>/dev/null
+        fi
+    fi
+
+    # 2) Раскладка
+    if [[ -n "$DISPLAY" ]] && command -v setxkbmap >/dev/null 2>&1; then
+        setxkbmap -layout us,ru -option grp:alt_shift_toggle 2>/dev/null
+        ok "Раскладка EN/RU включена. Переключение — Alt+Shift."
+        info "Текущая раскладка:"
+        setxkbmap -query 2>/dev/null | grep -E "layout|option" | sed 's/^/  /'
+    else
+        warn "Графической сессии не видно (DISPLAY пуст) — это консоль (tty)."
+        if [[ "$(id -u)" == 0 ]]; then
+            loadkeys ru 2>/dev/null && ok "Консольная раскладка ru активирована (на эту сессию)."
+        else
+            warn "В консоли раскладка меняется только от root:"
+            printf '    sudo loadkeys ru\n'
+        fi
+    fi
+
+    # 3) Локаль для будущих сессий
+    if ! grep -q 'LANG=ru_RU' "$HOME/.bashrc" 2>/dev/null; then
+        printf '\n# SHINKI: русская локаль\nexport LANG=ru_RU.UTF-8\nexport LC_ALL=ru_RU.UTF-8\n' >> "$HOME/.bashrc"
+        ok "Локаль записана в ~/.bashrc — заработает в новых терминалах."
+    fi
+    export LANG=ru_RU.UTF-8 LC_ALL=ru_RU.UTF-8
+
+    hr
+    printf ' Как проверить:  раскладка EN/RU — Alt+Shift. Наберите "привет".\n'
+    printf ' Если так и не печатается русский:\n'
+    printf '   - GUI (GNOME/XFCE): Настройки → Клавиатура → Источники ввода → добавить "Russian".\n'
+    printf '   - Виртуалка: проверь раскладку гостя в VirtualBox/VMware (не блокируется хоста).\n'
+    printf '   - Квадратики вместо букв: смени шрифт терминала (например, DejaVu Sans Mono).\n'
+    pause
+}
+
 cmd_help() {
     cat <<'HELP'
  Пиши SHINKI обычными словами, например:
@@ -504,6 +552,7 @@ cmd_help() {
    проверить порты 192.168.1.1
    перебрать пароли по ssh на 192.168.1.1
    взломать wifi
+   включить русский ввод   (если не печатается кириллица)
    показать меню
 HELP
     pause
@@ -533,6 +582,8 @@ parse_cmd() {
         wizard_recon "$target"
     elif [[ "$low" =~ помощ|help|меню|справка|что[[:space:]]+делать|как[[:space:]]+пользов ]]; then
         cmd_help
+    elif [[ "$low" =~ русск|раскладк|клавиатур|кириллиц|по-русски|по русски ]]; then
+        fix_russian
     else
         err "Не понял: «$cmd»"
         printf ' Пример: "расшифровать хеш <хеш>", "просканировать сайт <url>", "взломать wifi"\n'

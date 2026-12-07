@@ -82,6 +82,7 @@ main_menu() {
         printf ' 7)  Проверить инструменты\n'
         printf ' 8)  Каталог инструментов (все Kali)\n'
         printf ' 9)  Сбросить авторизацию\n'
+        printf '10)  Русский ввод (EN/RU) — если не печатается кириллица\n'
         hr
         printf ' 0)  Выход\n'
         printf ' Команда словами? Напр. «расшифровать хеш <хеш>» или «просканировать сайт <url>»\n'
@@ -97,6 +98,7 @@ main_menu() {
             7) menu_checks ;;
             8) menu_catalog ;;
             9) reset_auth ;;
+            10) fix_russian ;;
             0) clear; info "Выход из SHINKI OS. Приятного дня!"; exit 0 ;;
             *)
                 if [[ "$c" =~ ^[0-9]+$ ]]; then
