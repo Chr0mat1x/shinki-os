@@ -495,51 +495,82 @@ wizard_wifi() {
     run_tool airodump-ng "$iface"
 }
 
-# Русский ввод в терминале: раскладка + локаль
+# Русский ввод в терминале: полная настройка раскладки и локали
+# (консоль tty + GNOME + XFCE + X11), делается навсегда
 fix_russian() {
     clear
-    info "Настройка русского ввода в терминале..."
+    info "Полная настройка русского ввода..."
+    info "Если спросит пароль sudo — введите его (латинские буквы подойдут)."
     hr
 
-    # 1) Русская локаль, если её нет
-    if ! locale -a 2>/dev/null | grep -qi '^ru_RU'; then
-        info "Ставлю русскую локаль ru_RU.UTF-8 (нужен sudo)..."
-        if command -v sudo >/dev/null 2>&1; then
-            sudo apt-get update -y >/dev/null 2>&1
-            sudo apt-get install -y locales >/dev/null 2>&1
-            sudo locale-gen ru_RU.UTF-8 2>/dev/null
-        fi
+    local need_sudo=""
+    if [[ "$(id -u)" != 0 ]] && command -v sudo >/dev/null 2>&1; then
+        need_sudo="sudo"
     fi
 
-    # 2) Раскладка
+    # 1) Пакеты и русская локаль
+    info "[1/4] Ставлю/обновляю locales и console-setup (иногда это долго)."
+    $need_sudo apt-get install -y locales console-setup keyboard-configuration >/dev/null 2>&1 || true
+    printf 'ru_RU.UTF-8 UTF-8\n' | $need_sudo tee -a /etc/locale.gen >/dev/null 2>&1 || true
+    $need_sudo locale-gen ru_RU.UTF-8 >/dev/null 2>&1 || true
+    printf 'LANG=ru_RU.UTF-8\n' | $need_sudo tee /etc/default/locale >/dev/null 2>&1 || true
+    ok "Локаль ru_RU.UTF-8 прописана в /etc/default/locale."
+
+    # 2) Раскладка системы (консоль и X стартуют с us,ru + Alt+Shift)
+    info "[2/4] Пишу раскладку us,ru в /etc/default/keyboard..."
+    local kb='XKBMODEL="pc105"
+XKBLAYOUT="us,ru"
+XKBVARIANT=","
+XKBOPTIONS="grp:alt_shift_toggle"
+BACKSPACE="guess"
+'
+    if [[ -n "$need_sudo" ]]; then
+        printf '%s' "$kb" | sudo bash -c 'cat > /etc/default/keyboard'
+    else
+        printf '%s' "$kb" > /etc/default/keyboard
+    fi
+    ok "/etc/default/keyboard: us,ru (переключение Alt+Shift)."
+
+    # 3) Применяем сейчас
+    info "[3/4] Применяю раскладку к текущей сессии..."
     if [[ -n "$DISPLAY" ]] && command -v setxkbmap >/dev/null 2>&1; then
         setxkbmap -layout us,ru -option grp:alt_shift_toggle 2>/dev/null
-        ok "Раскладка EN/RU включена. Переключение — Alt+Shift."
-        info "Текущая раскладка:"
-        setxkbmap -query 2>/dev/null | grep -E "layout|option" | sed 's/^/  /'
-    else
-        warn "Графической сессии не видно (DISPLAY пуст) — это консоль (tty)."
-        if [[ "$(id -u)" == 0 ]]; then
-            loadkeys ru 2>/dev/null && ok "Консольная раскладка ru активирована (на эту сессию)."
-        else
-            warn "В консоли раскладка меняется только от root:"
-            printf '    sudo loadkeys ru\n'
-        fi
+        ok "Текущая X-сессия: us,ru (Alt+Shift)."
+    fi
+    if command -v gsettings >/dev/null 2>&1 \
+        && gsettings get org.gnome.desktop.input-sources sources >/dev/null 2>&1; then
+        gsettings set org.gnome.desktop.input-sources sources "[('xkb','us'),('xkb','ru')]" 2>/dev/null
+        ok "GNOME: русская раскладка добавлена (переключение Super+Space или Alt+Shift)."
+    fi
+    if command -v xfconf-query >/dev/null 2>&1; then
+        xfconf-query -c keyboard-layout -p /Default/XkbLayout -s "us,ru" 2>/dev/null
+        xfconf-query -c keyboard-layout -p /Default/XkbOptions -s "grp:alt_shift_toggle" 2>/dev/null
+        ok "XFCE: раскладка us,ru (Alt+Shift)."
+    fi
+    if [[ -t 1 ]] && [[ -z "$DISPLAY" ]]; then
+        $need_sudo setupcon 2>/dev/null || $need_sudo loadkeys ru 2>/dev/null
+        ok "Консоль (tty): раскладка применена, переключение Alt+Shift."
     fi
 
-    # 3) Локаль для будущих сессий
+    # 4) Локаль для будущих терминалов
+    info "[4/4] Пишу локаль в ~/.bashrc..."
     if ! grep -q 'LANG=ru_RU' "$HOME/.bashrc" 2>/dev/null; then
         printf '\n# SHINKI: русская локаль\nexport LANG=ru_RU.UTF-8\nexport LC_ALL=ru_RU.UTF-8\n' >> "$HOME/.bashrc"
-        ok "Локаль записана в ~/.bashrc — заработает в новых терминалах."
     fi
     export LANG=ru_RU.UTF-8 LC_ALL=ru_RU.UTF-8
+    ok "Готово."
 
     hr
-    printf ' Как проверить:  раскладка EN/RU — Alt+Shift. Наберите "привет".\n'
-    printf ' Если так и не печатается русский:\n'
-    printf '   - GUI (GNOME/XFCE): Настройки → Клавиатура → Источники ввода → добавить "Russian".\n'
-    printf '   - Виртуалка: проверь раскладку гостя в VirtualBox/VMware (не блокируется хоста).\n'
-    printf '   - Квадратики вместо букв: смени шрифт терминала (например, DejaVu Sans Mono).\n'
+    printf '%b ВАЖНО:%b теперь раскладок ДВЕ: латинская и русская.\n' "$C_BOLD" "$C_RESET"
+    printf ' Переключение:  %bAlt+Shift%b  (в GNOME также %bSuper+Space%b).\n' "$C_GREEN" "$C_RESET" "$C_GREEN" "$C_RESET"
+    printf ' Направление:  EN -> RU и обратно.\n'
+    printf ' Как проверить: нажмите Alt+Shift, затем наберите "привет".\n'
+    hr
+    printf ' Если всё равно не печатается русский:\n'
+    printf '  • проверьте висю-карту хоста: раскладка гостя должна быть своя,\n'
+    printf '    а не "как у хоста" (VirtualBox не трогает Alt+Shift).\n'
+    printf '  • в терминале: Правка → Профиль → шрифт DejaVu Sans Mono.\n'
+    printf '  • страховка-обход: вставьте русский текст через Ctrl+Shift+V даже без раскладки.\n'
     pause
 }
 
@@ -582,7 +613,7 @@ parse_cmd() {
         wizard_recon "$target"
     elif [[ "$low" =~ помощ|help|меню|справка|что[[:space:]]+делать|как[[:space:]]+пользов ]]; then
         cmd_help
-    elif [[ "$low" =~ русск|раскладк|клавиатур|кириллиц|по-русски|по русски ]]; then
+    elif [[ "$low" =~ русск|раскладк|клавиатур|кириллиц ]]; then
         fix_russian
     else
         err "Не понял: «$cmd»"
