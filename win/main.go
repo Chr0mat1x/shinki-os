@@ -106,8 +106,10 @@ func runWSL(wsl string) {
 	}()
 	if !hasDistro {
 		fmt.Println("[*] Дистрибутива Linux нет. Устанавливаю Kali Linux...")
-		fmt.Println("[*] После установки Windows попросит перезагрузиться;")
-		fmt.Println("[*] затем запустите shinki-os.exe ещё раз.")
+		fmt.Println("[*] Если Windows попросит разрешения — подтвердите (админ).")
+		fmt.Println("[*] После установки Windows попросит перезагрузиться.")
+		fmt.Println("[*] После перезагрузки один раз запустите Kali из меню Пуск,")
+		fmt.Println("[*] создайте пользователя и пароль, потом запустите shinki-os.exe ещё раз.")
 		c := exec.Command(wsl, "--install", "-d", "kali-linux")
 		c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 		_ = c.Run()
@@ -115,7 +117,9 @@ func runWSL(wsl string) {
 		return
 	}
 	fmt.Println("[*] WSL найден. Запускаю SHINKI OS внутри Kali (Linux)...")
-	script := "command -v git >/dev/null 2>&1 || { apt-get update -y >/dev/null 2>&1 && apt-get install -y git >/dev/null 2>&1; }; " +
+	script := "if ! command -v git >/dev/null 2>&1; then " +
+		"if [ \"$(id -u)\" = 0 ]; then apt-get update -y && apt-get install -y git; " +
+		"else sudo apt-get update -y && sudo apt-get install -y git; fi; fi; " +
 		"cd ~; if [ -d shinki-os ] && [ -f shinki-os/shinki.sh ]; then cd shinki-os && git pull --ff-only; " +
 		"else git clone --depth 1 '" + repoURL + "' shinki-os; fi; " +
 		"cd ~/shinki-os; exec bash shinki.sh"
