@@ -71,6 +71,8 @@ main_menu() {
         printf ' 9)  Сбросить авторизацию\n'
         hr
         printf ' 0)  Выход\n'
+        printf ' Команда словами? Напр. «расшифровать хеш <хеш>» или «просканировать сайт <url>»\n'
+        hr
         read -r -p "Выбор: " c || break
         case "$c" in
             1) menu_recon ;;
@@ -83,7 +85,13 @@ main_menu() {
             8) menu_catalog ;;
             9) reset_auth ;;
             0) clear; info "Выход из SHINKI OS. Приятного дня!"; exit 0 ;;
-            *) warn "Неизвестный пункт: $c" ;;
+            *)
+                if [[ "$c" =~ ^[0-9]+$ ]]; then
+                    warn "Неизвестный пункт: $c"
+                else
+                    parse_cmd "$c"
+                fi
+                ;;
         esac
     done
 }

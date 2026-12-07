@@ -131,6 +131,42 @@ pkg_for() {
 }
 
 # ---------------------------------------------------------------------------
+# Установка пакета: Termux (pkg), иначе sudo apt / apt
+# ---------------------------------------------------------------------------
+can_install() {
+    command -v pkg >/dev/null 2>&1 || command -v apt-get >/dev/null 2>&1
+}
+
+try_install() {
+    local pkg="$1"
+    if command -v pkg >/dev/null 2>&1; then
+        pkg install -y "$pkg" >/dev/null 2>&1
+        return $?
+    fi
+    if command -v apt-get >/dev/null 2>&1; then
+        if command -v sudo >/dev/null 2>&1; then
+            sudo apt-get install -y "$pkg" >/dev/null 2>&1
+            return $?
+        fi
+        if [[ "$(id -u)" -eq 0 ]]; then
+            apt-get install -y "$pkg" >/dev/null 2>&1
+            return $?
+        fi
+    fi
+    return 1
+}
+
+install_hint() {
+    if command -v pkg >/dev/null 2>&1; then
+        printf "pkg install %s" "$1"
+    elif command -v sudo >/dev/null 2>&1; then
+        printf "sudo apt install %s" "$1"
+    else
+        printf "apt install %s" "$1"
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # Запуск тула: инструкция + автопроверка/установка
 # ---------------------------------------------------------------------------
 run_tool() {
@@ -139,23 +175,23 @@ run_tool() {
         err "Тул не найден: $tool"
         show_tool_help "$tool"
         local pkg; pkg="$(pkg_for "$tool")"
-        if command -v sudo >/dev/null 2>&1 || [[ "$(id -u)" -eq 0 ]]; then
-            read -r -p "Установить через apt (${pkg})? [y/N]: " ans
+        if can_install; then
+            read -r -p "Установить (${pkg})? [y/N]: " ans
             if [[ "$ans" =~ ^[YyДд]$ ]]; then
-                if sudo apt-get install -y "$pkg" >/dev/null 2>&1; then
+                if try_install "$pkg"; then
                     ok "Установлено: $pkg"
                 else
-                    err "Автоустановка не удалась. Вручную: sudo apt install $pkg"
+                    err "Автоустановка не удалась. Вручную: $(install_hint "$pkg")"
                     pause
                     return 1
                 fi
             else
-                printf '%b    Вручную:  sudo apt install %b%s%b\n' "$C_DIM" "$C_CYAN" "$pkg" "$C_RESET"
+                printf '%b    Вручную:  %s%b\n' "$C_DIM" "$(install_hint "$pkg")" "$C_RESET"
                 pause
                 return 1
             fi
         else
-            printf '%b    Установить вручную:  sudo apt install %b%s%b\n' "$C_DIM" "$C_CYAN" "$pkg" "$C_RESET"
+            printf '%b    Установить вручную:  %b%s%b\n' "$C_DIM" "$C_CYAN" "$(install_hint "$pkg")" "$C_RESET"
             pause
             return 1
         fi

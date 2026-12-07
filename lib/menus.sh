@@ -369,6 +369,128 @@ menu_catalog() {
 }
 
 # ===========================================================================
+# КОМАНДЫ СЛОВАМИ — интерпретатор запросов
+# ===========================================================================
+# Достаёт из фразы цель (IP / домен / URL), если она там есть
+extract_target() {
+    local x="$1" t
+    t="$(printf '%s' "$x" | grep -oE 'https?://[^[:space:]]+' | head -1)"
+    [[ -n "$t" ]] && { printf '%s' "$t"; return; }
+    t="$(printf '%s' "$x" | grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3}' | head -1)"
+    [[ -n "$t" ]] && { printf '%s' "$t"; return; }
+    printf '%s' "$x" | grep -oE '[a-z0-9-]+(\.[a-z0-9-]+){1,}' | head -1
+}
+
+wizard_recon() {
+    local t="$1"
+    if [[ -z "$t" ]]; then
+        printf ' Сканируем что? IP или домен: '; read -r t
+    fi
+    [[ -z "$t" ]] && { err "Нет цели."; pause; return; }
+    ok "Скан $t (nmap -sV -Pn)..."
+    run_tool nmap -sV -Pn "$t"
+}
+
+wizard_web() {
+    local u="$1"
+    if [[ -z "$u" ]]; then
+        printf ' URL сайта: '; read -r u
+    fi
+    [[ -z "$u" ]] && { err "Нет URL."; pause; return; }
+    [[ "$u" == http* ]] || u="http://$u"
+    run_tool whatweb "$u"
+    printf ' Дальше? Проверить SQL-инъекции (sqlmap) [y/N]: '; read -r a
+    [[ "$a" =~ ^[YyДд]$ ]] && run_tool sqlmap -u "$u" --batch
+    printf ' Скан уязвимостей сервера (nikto) [y/N]: '; read -r a
+    [[ "$a" =~ ^[YyДд]$ ]] && run_tool nikto -h "$u"
+}
+
+wizard_hash() {
+    local h="$1"
+    if [[ -z "$h" ]]; then
+        printf ' Вставь хеш (строку): '; read -r h
+    fi
+    [[ -z "$h" ]] && { err "Не введён хеш."; pause; return; }
+    info "Определяю тип хеша..."
+    python3 "$LIB_DIR/hash_id.py" "$h"
+    printf ' Взломать через john? [y/N]: '; read -r a
+    if [[ "$a" =~ ^[YyДд]$ ]]; then
+        local f="$STATE_HOME/tmp_hash.txt"
+        printf '%s\n' "$h" > "$f"
+        run_tool john "$f"
+        info "Расшифрованные: $(john --show "$f" 2>/dev/null | grep -c ':')"
+    fi
+}
+
+wizard_brute() {
+    local t="$1"
+    if [[ -z "$t" ]]; then
+        printf ' Хост: '; read -r t
+    fi
+    [[ -z "$t" ]] && { err "Нет хоста."; pause; return; }
+    printf ' Сервис (ssh/ftp/http-post-form): '; read -r svc
+    svc="${svc:-ssh}"
+    printf ' Логин: '; read -r user
+    printf ' Словарь (Enter = rockyou): '; read -r wl
+    wl="${wl:-/usr/share/wordlists/rockyou.txt}"
+    run_tool hydra -l "$user" -P "$wl" "$t" "$svc"
+}
+
+wizard_wifi() {
+    need_root || return
+    warn "Wi-Fi-атаки. Только на свои сети!"
+    printf ' Интерфейс (Enter = wlan0mon): '; read -r iface
+    iface="${iface:-wlan0mon}"
+    run_tool airodump-ng "$iface"
+}
+
+cmd_help() {
+    cat <<'HELP'
+ Пиши SHINKI обычными словами, например:
+   расшифровать хеш 5f4dcc3b5aa765d61d8327deb882cf99
+   взломать пароль <хеш>
+   просканировать сайт https://site.ru
+   проверить порты 192.168.1.1
+   перебрать пароли по ssh на 192.168.1.1
+   взломать wifi
+   показать меню
+HELP
+    pause
+}
+
+# Главный разбор фразы
+parse_cmd() {
+    local cmd="$1" low target
+    [[ -z "$cmd" ]] && return 0
+    low="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
+    target="$(extract_target "$low")"
+
+    if [[ "$low" =~ (^|[^a-z])wifi|[[:space:]]wi[[:space:]_-]?fi|aircrack|монитор|беспроводн ]]; then
+        wizard_wifi
+    elif [[ "$low" =~ брут|перебор|подбор|перебрать|brute ]]; then
+        wizard_brute "$target"
+    elif [[ "$low" =~ хеш|расшифр|взлом|ломай|crack|hash|парол|password ]]; then
+        local h="$target"
+        # если цели нет — ищем хеш (hex-строка 16+ символов) прямо во фразе
+        if [[ -z "$h" || ! "$h" =~ ^[a-f0-9]{16,}$ ]]; then
+            h="$(printf '%s' "$cmd" | grep -oiE '[a-f0-9]{16,}' | tail -1)"
+        fi
+        wizard_hash "$h"
+    elif [[ "$low" =~ сайт|веб|web|sql|инъекц|пентест|nikto|wpscan|wordpress|url|запентестить ]]; then
+        wizard_web "$target"
+    elif [[ "$low" =~ порт|скан|разведк|nmap|проверь|traceroute|пинг|dns|инфо ]]; then
+        wizard_recon "$target"
+    elif [[ "$low" =~ помощ|help|меню|справка|что[[:space:]]+делать|как[[:space:]]+пользов ]]; then
+        cmd_help
+    else
+        err "Не понял: «$cmd»"
+        printf ' Пример: "расшифровать хеш <хеш>", "просканировать сайт <url>", "взломать wifi"\n'
+        pause
+    fi
+    return 0
+}
+
+# ===========================================================================
 # 9. СБРОС АВТОРИЗАЦИИ
 # ===========================================================================
 reset_auth() {
