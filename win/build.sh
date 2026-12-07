@@ -15,10 +15,11 @@ command -v go >/dev/null || { echo "[x] Нужен Go:  sudo apt install golang-
 echo "[1/3] подготавливаю embed ($(du -sh "$ROOT" 2>/dev/null | cut -f1) скриптов)"
 rm -rf "$HERE/embed"
 mkdir -p "$HERE/embed"
-cp -r "$ROOT/shinki.sh" "$ROOT/install.sh" "$ROOT/README.md" "$HERE/embed/"
+cp -r "$ROOT/shinki.sh" "$ROOT/install.sh" "$ROOT/run.sh" "$ROOT/README.md" "$HERE/embed/"
 cp -r "$ROOT/lib" "$HERE/embed/lib"
 cp -r "$ROOT/data" "$HERE/embed/data"
-chmod +x "$HERE/embed/shinki.sh" "$HERE/embed/install.sh" "$HERE/embed/lib/hash_id.py"
+chmod +x "$HERE/embed/shinki.sh" "$HERE/embed/install.sh" \
+       "$HERE/embed/run.sh" "$HERE/embed/lib/hash_id.py"
 
 echo "[2/3] go mod"
 cd "$HERE"

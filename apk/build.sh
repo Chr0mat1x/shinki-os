@@ -47,7 +47,8 @@ echo "[3/6] javac"
 javac -source 8 -target 8 -bootclasspath "$PLATLIB/android.jar" \
     -d "$WORK/classes" \
     "$WORK/gen/os/shinki/R.java" \
-    "$HERE/src/os/shinki/MainActivity.java"
+    "$HERE/src/os/shinki/LauncherActivity.java" \
+    "$HERE/src/os/shinki/MenuAdapter.java"
 
 echo "[4/6] d8 -> classes.dex"
 mapfile -t classfiles < <(find "$WORK/classes" -name '*.class')
