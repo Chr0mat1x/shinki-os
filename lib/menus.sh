@@ -508,11 +508,19 @@ fix_russian() {
         need_sudo="sudo"
     fi
 
-    # 1) Пакеты и русская локаль
-    info "[1/4] Ставлю/обновляю locales и console-setup (иногда это долго)."
-    $need_sudo apt-get install -y locales console-setup keyboard-configuration >/dev/null 2>&1 || true
-    printf 'ru_RU.UTF-8 UTF-8\n' | $need_sudo tee -a /etc/locale.gen >/dev/null 2>&1 || true
-    $need_sudo locale-gen ru_RU.UTF-8 >/dev/null 2>&1 || true
+    # 1) Пакеты и русская локаль (пропускается, если всё уже стоит)
+    local need_pkgs=0
+    command -v setupcon >/dev/null 2>&1 || need_pkgs=1
+    locale -a 2>/dev/null | grep -qi '^ru_RU' || need_pkgs=1
+    if (( need_pkgs )); then
+        info "[1/4] Ставлю locales и console-setup (1–2 минуты). Прогресс виден:"
+        $need_sudo apt-get update -y >/dev/null 2>&1 || true
+        $need_sudo apt-get install -y locales console-setup keyboard-configuration || true
+        printf 'ru_RU.UTF-8 UTF-8\n' | $need_sudo tee -a /etc/locale.gen >/dev/null 2>&1 || true
+        $need_sudo locale-gen ru_RU.UTF-8 >/dev/null 2>&1 || true
+    else
+        info "[1/4] Пакеты и локаль ru_RU уже есть — пропускаю установку."
+    fi
     printf 'LANG=ru_RU.UTF-8\n' | $need_sudo tee /etc/default/locale >/dev/null 2>&1 || true
     ok "Локаль ru_RU.UTF-8 прописана в /etc/default/locale."
 
