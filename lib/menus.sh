@@ -681,15 +681,19 @@ BACKSPACE="guess"
 
 cmd_help() {
     cat <<'HELP'
- Пиши SHINKI обычными словами, например:
-   расшифровать хеш 5f4dcc3b5aa765d61d8327deb882cf99
-   взломать пароль <хеш>
-   просканировать сайт https://site.ru
-   проверить порты 192.168.1.1
-   перебрать пароли по ssh на 192.168.1.1
-   взломать wifi
-   включить русский ввод   (если не печатается кириллица)
-   показать меню
+ Команды можно писать ПО-АНГЛИЙСКИ (кириллица не обязательна):
+   crack hash 5f4dcc3b5aa765d61d8327deb882cf99
+   crack password <hash>
+   scan site https://site.ru
+   scan host 192.168.1.1
+   scan ports 192.168.1.1
+   brute ssh 192.168.1.1
+   wifi
+   keyboard            (настройка русской раскладки)
+   help / menu
+
+ Или меню по цифрам — вообще без ввода слов.
+ По-русски тоже работает: "расшифровать хеш <хеш>", "просканировать сайт <url>".
 HELP
     pause
 }
@@ -701,28 +705,29 @@ parse_cmd() {
     low="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
     target="$(extract_target "$low")"
 
-    if [[ "$low" =~ (^|[^a-z])wifi|[[:space:]]wi[[:space:]_-]?fi|aircrack|монитор|беспроводн ]]; then
+    if [[ "$low" =~ (^|[^a-z])wifi|wireless|aircrack|airodump|monitor|монитор|беспроводн ]]; then
         wizard_wifi
-    elif [[ "$low" =~ брут|перебор|подбор|перебрать|brute ]]; then
+    elif [[ "$low" =~ brute|bruteforce|hydra|брут|перебор|подбор|перебрать ]]; then
         wizard_brute "$target"
-    elif [[ "$low" =~ хеш|расшифр|взлом|ломай|crack|hash|парол|password ]]; then
+    elif [[ "$low" =~ crack|hash|password|passwd|decrypt|хеш|расшифр|взлом|ломай|парол ]]; then
         local h="$target"
         # если цели нет — ищем хеш (hex-строка 16+ символов) прямо во фразе
         if [[ -z "$h" || ! "$h" =~ ^[a-f0-9]{16,}$ ]]; then
             h="$(printf '%s' "$cmd" | grep -oiE '[a-f0-9]{16,}' | tail -1)"
         fi
         wizard_hash "$h"
-    elif [[ "$low" =~ сайт|веб|web|sql|инъекц|пентест|nikto|wpscan|wordpress|url|запентестить ]]; then
+    elif [[ "$low" =~ site|web|http|url|sql|sqli|xss|pentest|nikto|wpscan|wordpress|сайт|веб|инъекц|пентест|запентестить ]]; then
         wizard_web "$target"
-    elif [[ "$low" =~ порт|скан|разведк|nmap|проверь|traceroute|пинг|dns|инфо ]]; then
+    elif [[ "$low" =~ port|scan|recon|host|whois|ping|traceroute|trace|dns|info|target|порт|скан|разведк|nmap|проверь|пинг|инфо ]]; then
         wizard_recon "$target"
-    elif [[ "$low" =~ помощ|help|меню|справка|что[[:space:]]+делать|как[[:space:]]+пользов ]]; then
+    elif [[ "$low" =~ help|menu|man|помощ|справка|меню|что[[:space:]]+делать|как[[:space:]]+пользов ]]; then
         cmd_help
-    elif [[ "$low" =~ русск|раскладк|клавиатур|кириллиц ]]; then
+    elif [[ "$low" =~ keyboard|russian|layout|cyrillic|lang|русск|раскладк|клавиатур|кириллиц ]]; then
         fix_russian
     else
-        err "Не понял: «$cmd»"
-        printf ' Пример: "расшифровать хеш <хеш>", "просканировать сайт <url>", "взломать wifi"\n'
+        err "Не понял (not understood): «$cmd»"
+        printf ' EN:  "crack hash <hash>"  "scan site <url>"  "scan host <ip>"  "brute ssh <ip>"  "wifi"  "help"\n'
+        printf ' RU:  "расшифровать хеш <хеш>"  "просканировать сайт <url>"  "взломать wifi"\n'
         pause
     fi
     return 0

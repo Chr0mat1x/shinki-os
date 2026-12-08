@@ -85,7 +85,7 @@ main_menu() {
         printf '10)  Русский ввод (EN/RU) — если не печатается кириллица\n'
         hr
         printf ' 0)  Выход\n'
-        printf ' Команда словами? Напр. «расшифровать хеш <хеш>» или «просканировать сайт <url>»\n'
+        printf ' Команда словами (EN/RU): "crack hash <hash>", "scan site <url>", "help"\n'
         hr
         read -r -p "Выбор: " c || break
         case "$c" in
