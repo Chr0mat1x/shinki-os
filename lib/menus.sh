@@ -215,28 +215,45 @@ wizard_airodump() {
     info "Интерфейсы сейчас:"
     iwconfig 2>/dev/null | grep -E "^\s*(wlan|wl|ath|mon|eth)" || ls /sys/class/net 2>/dev/null | tr '\n' ' '
     printf '\n'
-    local mon iface
+    local have_wifi mon iface
+    # Есть ли вообще беспроводной адаптер?
+    have_wifi="$(iwconfig 2>/dev/null | grep -Eo '^(wlan|wl|ath|mon)[0-9]+' | head -1)"
+    if [[ -z "$have_wifi" ]] && ! ls /sys/class/net 2>/dev/null | grep -qE '^(wlan|wl|ath|mon)[0-9]'; then
+        warn "Wi-Fi-адаптера в системе НЕ ВИДНО (сейчас только проводная сеть)."
+        printf '  Без беспроводного адаптера атаки по Wi-Fi невозможны.\n'
+        printf '  Что нужно:\n'
+        printf '   • USB Wi-Fi с поддержкой режима монитора\n'
+        printf '     (напр. Alfa AWUS036ACH / AWUS036NCH, чип RTL8812AU)\n'
+        printf '   • пробросить его в виртуалку: Устройства → USB → ваш адаптер (VirtualBox)\n'
+        printf '   • проверить: iwconfig  → появится wlan0;  lsusb → виден адаптер\n'
+        pause
+        return
+    fi
     mon="$(iwconfig 2>/dev/null | grep -i 'Mode:Monitor' | awk '{print $1}' | head -1)"
     if [[ -z "$mon" ]]; then
-        warn "Режима монитора не видно. Хотите, включу?"
-        read -r -p "Включить airmon-ng start? [y/N]: " go
+        warn "Режим монитора выключен. Включить?"
+        read -r -p "airmon-ng start (нужен root)? [y/N]: " go
         if [[ "$go" =~ ^[YyДд]$ ]]; then
             need_root || return
             read -r -p "Интерфейс для монитора [wlan0]: " wi
             wi="${wi:-wlan0}"
-            airmon-ng start "$wi" >/dev/null 2>&1
+            airmon-ng start "$wi" 2>&1 | tail -6
             sleep 1
             mon="$(iwconfig 2>/dev/null | grep -i 'Mode:Monitor' | awk '{print $1}' | head -1)"
-            [[ -z "$mon" ]] && mon="${wi}mon"
+            if [[ -z "$mon" ]]; then
+                warn "Монитор не поднялся — похоже, драйвер не поддерживает этот адаптер."
+                printf '  Смотрите вывод «airmon-ng start %s» выше и прислать сюда.\n' "$wi"
+                pause
+                return
+            fi
         fi
     fi
     if [[ -n "$mon" ]]; then
         ok "Монитор готов: $mon"
-        read -r -p "Интерфейс захвата [$mon]: " iface
+        read -r -p "Интерфейс захвата (это $mon) [$mon]: " iface
         iface="${iface:-$mon}"
     else
-        read -r -p "Интерфейс захвата (напр. wlan0mon): " iface
-        iface="${iface:-wlan0mon}"
+        read -r -p "Интерфейс захвата: " iface
     fi
     printf ' Канал: если знаете — укажите (напр. 6). Enter = сканировать все каналы.\n'
     read -r -p "Канал (enter = все): " chan
