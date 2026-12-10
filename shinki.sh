@@ -7,6 +7,7 @@
 SHINKI_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SHINKI_ROOT/lib/common.sh"
 source "$SHINKI_ROOT/lib/menus.sh"
+source "$SHINKI_ROOT/lib/ai.sh"
 
 # ---------------------------------------------------------------------------
 # Запуск "одной командой": bash shinki.sh "расшифровать хеш abc…"
@@ -83,6 +84,7 @@ main_menu() {
         printf ' 8)  Каталог инструментов (все Kali)\n'
         printf ' 9)  Сбросить авторизацию\n'
         printf '10)  Русский ввод (EN/RU) — если не печатается кириллица\n'
+        printf '11)  AI-ХАКЕР (советник) — задача словами → готовая команда\n'
         hr
         printf ' 0)  Выход\n'
         printf ' Команда словами (EN/RU): "crack hash <hash>", "scan site <url>", "help"\n'
@@ -99,6 +101,7 @@ main_menu() {
             8) menu_catalog ;;
             9) reset_auth ;;
             10) fix_russian ;;
+            11) ai_hacker ;;
             0) clear; info "Выход из SHINKI OS. Приятного дня!"; exit 0 ;;
             *)
                 if [[ "$c" =~ ^[0-9]+$ ]]; then

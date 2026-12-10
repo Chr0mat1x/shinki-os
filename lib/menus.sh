@@ -705,7 +705,9 @@ parse_cmd() {
     low="$(printf '%s' "$cmd" | tr '[:upper:]' '[:lower:]')"
     target="$(extract_target "$low")"
 
-    if [[ "$low" =~ (^|[^a-z])wifi|wireless|aircrack|airodump|monitor|монитор|беспроводн ]]; then
+    if [[ "$low" =~ (^|[^a-z])ai([^a-z]|$)|ai[[:space:]]*hacker|ai-хакер|ии-хакер|нейросет|gpt|llm ]]; then
+        ai_hacker
+    elif [[ "$low" =~ (^|[^a-z])wifi|wireless|aircrack|airodump|monitor|монитор|беспроводн ]]; then
         wizard_wifi
     elif [[ "$low" =~ brute|bruteforce|hydra|брут|перебор|подбор|перебрать ]]; then
         wizard_brute "$target"
